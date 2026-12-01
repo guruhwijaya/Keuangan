@@ -154,7 +154,7 @@ function list(){
 function detail(){const c=S.c.find(x=>x.id===cur);if(!c){view='list';return list()}const b=bal(c);
  return `<div class="dh"><button onclick="view='list';render()">←</button><span style="font-size:18px;font-weight:600;flex:1">${esc(c.name)}</span><button onclick="nameSheet(${c.id})" aria-label="Edit nama" style="font-size:20px">✎</button></div>
  <div class="big"><small>${b>0?'Utang Pelanggan':b<0?'Utang Saya':'Lunas'}</small><p class="${b>0?'r':'g'}">${rp(b)}</p>${itm(c)>0?`<small style="color:var(--pri)">Pinjam ${itm(c)} barang</small>`:''}</div>
- ${b?`<div class="acts"><button style="background:#15803d" onclick="lunas(${c.id})">✓ LUNAS</button></div>`:''}
+ ${b?`<div class="acts"><button style="background:#15803d" onclick="lunas(${c.id})">✓ LUNAS</button>${b>0?`<button style="background:var(--pri)" onclick="tagihanSheet(${c.id})">🧾 KARTU TAGIHAN</button>`:''}</div>`:''}
  <div class="acts"><button style="background:var(--red)" onclick="sheet(${c.id},'u')">Beri Utang</button><button style="background:var(--grn)" onclick="sheet(${c.id},'b')">Terima Bayar</button></div>
  ${c.tx.map((x,i)=>({x,i})).reverse().map(({x,i})=>`<div class="tx" style="cursor:pointer" onclick="editTx(${c.id},${i})"><div>${x.a?(x.t==='u'?'Utang':'Pembayaran'):'Catatan'}${x.n?' · '+esc(x.n):''}${x.q?' · '+x.q+' barang':''}<small>${x.d}</small></div><b class="${x.t==='u'?'r':'g'}">${x.a?(x.t==='u'?'+':'−')+rp(x.a):''}</b></div>`).join('')||'<div class="empty">Belum ada transaksi</div>'}
  <div style="text-align:center"><button class="del" onclick="ask('Hapus pelanggan ini?',()=>{S.c=S.c.filter(x=>x.id!==${c.id});save();view='list';render()})">Hapus pelanggan</button></div>`}
@@ -166,6 +166,89 @@ function nameSheet(id){
  $('cx').onclick=()=>m.remove();m.onclick=e=>{if(e.target===m)m.remove()};
  $('ok').onclick=()=>{const v=$('cn').value.trim();if(!v)return alert('Nama tidak boleh kosong');c.name=v;save();m.remove();render()};
  setTimeout(()=>{const i=$('cn');i.focus();i.select()},50)
+}
+/* ---- kartu tagihan: gambar PNG yang bisa dikirim (WhatsApp dll) ---- */
+const BLN=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const tgl=d=>{const p=String(d).split('-');return p.length===3?(+p[2])+' '+BLN[+p[1]-1]+' '+p[0]:d};
+function drawTagihan(c,logo){
+ const W=720,P=40,RH=54,MAX=10,b=bal(c),K=2;
+ const all=c.tx.filter(x=>x.a>0),cut=Math.max(0,all.length-MAX),hid=all.slice(0,cut),rows=all.slice(cut);
+ const hidNet=hid.reduce((s,x)=>s+(x.t==='u'?x.a:-x.a),0),nr=rows.length+(hid.length?1:0);
+ const H=150+170+44+nr*RH+30+130+110;
+ const cv=document.createElement('canvas');cv.width=W*K;cv.height=H*K;
+ const g=cv.getContext('2d');g.scale(K,K);
+ const F='system-ui,-apple-system,Roboto,"Segoe UI",sans-serif';
+ const ls=v=>{try{g.letterSpacing=v}catch(e){}};
+ const fit=(t,w)=>{t=String(t);if(g.measureText(t).width<=w)return t;while(t.length>1&&g.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'};
+ const rr=(x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()};
+ g.fillStyle='#fff';g.fillRect(0,0,W,H);
+ /* header */
+ let gr=g.createLinearGradient(0,0,W,150);gr.addColorStop(0,'#2e333c');gr.addColorStop(1,'#1b1e24');
+ g.fillStyle=gr;g.fillRect(0,0,W,150);
+ gr=g.createLinearGradient(0,0,W,0);gr.addColorStop(0,'#2f7de1');gr.addColorStop(1,'#c8282e');
+ g.fillStyle=gr;g.fillRect(0,147,W,6);
+ let tx=P;
+ if(logo){g.save();rr(P,31,84,84,18);g.clip();g.drawImage(logo,P,31,84,84);g.restore();tx=P+104}
+ g.textBaseline='alphabetic';g.textAlign='left';
+ g.fillStyle='#fff';g.font='700 28px '+F;ls('2px');g.fillText(fit(String(S.biz||'').toUpperCase(),W-tx-P),tx,76);
+ g.fillStyle='#9fb4d6';g.font='600 18px '+F;ls('4px');g.fillText('KARTU TAGIHAN',tx,108);ls('0px');
+ /* penerima */
+ g.fillStyle='#6a7381';g.font='600 15px '+F;ls('2px');g.fillText('DITAGIHKAN KEPADA',P,200);ls('0px');
+ g.fillStyle='#1f2430';g.font='700 36px '+F;g.fillText(fit(c.name,W-2*P),P,250);
+ g.fillStyle='#6a7381';g.font='400 19px '+F;g.fillText('Tanggal: '+tgl(today),P,286);
+ /* tabel */
+ let y=320;
+ g.fillStyle='#eef1f5';g.fillRect(0,y,W,44);
+ g.fillStyle='#6a7381';g.font='700 14px '+F;ls('2px');g.textAlign='left';g.fillText('KETERANGAN',P,y+28);g.textAlign='right';g.fillText('JUMLAH',W-P,y+28);ls('0px');
+ y+=44;
+ const line=y0=>{g.fillStyle='#e3e7ee';g.fillRect(P,y0+RH-1,W-2*P,1)};
+ const money=(sign,a,col,y0)=>{g.textAlign='right';g.fillStyle=col;g.font='700 22px '+F;g.fillText(sign+rp(a),W-P,y0+34)};
+ if(hid.length){
+  g.textAlign='left';g.fillStyle='#6a7381';g.font='italic 400 19px '+F;g.fillText(hid.length+' transaksi sebelumnya',P,y+33);
+  money(hidNet>=0?'+':'−',hidNet,'#6a7381',y);line(y);y+=RH;
+ }
+ rows.forEach(x=>{
+  const u=x.t==='u';
+  g.textAlign='left';g.fillStyle='#1f2430';g.font='600 20px '+F;
+  g.fillText(fit((u?'Utang':'Pembayaran')+(x.n&&x.n!=='Lunas'?' · '+x.n:x.n?' · '+x.n:''),W-2*P-190),P,y+25);
+  g.fillStyle='#6a7381';g.font='400 15px '+F;g.fillText(tgl(x.d),P,y+45);
+  money(u?'+':'−',x.a,u?'#c8282e':'#2f7de1',y);line(y);y+=RH;
+ });
+ /* total */
+ y+=30;
+ g.fillStyle='#fdeeee';rr(P,y,W-2*P,130,18);g.fill();
+ g.strokeStyle='#c8282e';g.lineWidth=2;rr(P,y,W-2*P,130,18);g.stroke();
+ g.textAlign='center';g.fillStyle='#6a7381';g.font='700 16px '+F;ls('3px');g.fillText('TOTAL TAGIHAN',W/2,y+40);ls('0px');
+ g.fillStyle='#c8282e';g.font='700 54px '+F;g.fillText(rp(b),W/2,y+103);
+ /* footer */
+ y+=130+48;
+ g.fillStyle='#1f2430';g.font='500 20px '+F;g.fillText('Mohon segera diselesaikan. Terima kasih 🙏',W/2,y);
+ g.fillStyle='#9aa3b2';g.font='400 14px '+F;g.fillText('Dibuat dengan Catatan Utang',W/2,y+34);
+ return cv;
+}
+function tagihanSheet(id){
+ const c=S.c.find(x=>x.id===id);if(!c||bal(c)<=0)return alert('Tidak ada tagihan');
+ const m=document.createElement('div');m.className='mask';
+ m.innerHTML=`<div class="sheet" style="max-height:94vh;overflow:auto"><h3>Kartu Tagihan</h3><div id="pv" style="text-align:center;color:var(--mut);padding:20px 0">Menyiapkan kartu…</div><div style="display:flex;gap:8px"><button class="btn" style="background:var(--mut)" id="cx">Tutup</button><button class="btn" style="background:var(--pri)" id="sv" disabled>Simpan</button><button class="btn" style="background:#15803d" id="sd" disabled>Kirim</button></div></div>`;
+ document.body.appendChild(m);const $=k=>m.querySelector('#'+k);
+ let blob=null,url='';
+ const close=()=>{if(url)URL.revokeObjectURL(url);m.remove()};
+ $('cx').onclick=close;m.onclick=e=>{if(e.target===m)close()};
+ const fname='Tagihan-'+(c.name.replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')||'pelanggan')+'.png';
+ const build=logo=>{
+  let cv;try{cv=drawTagihan(c,logo);cv.toDataURL()}catch(e){if(logo)return build(null);$('pv').textContent='Gagal membuat kartu';return}
+  cv.toBlob(b=>{if(!b){$('pv').textContent='Gagal membuat kartu';return}
+   blob=b;url=URL.createObjectURL(b);
+   $('pv').style.padding='0';$('pv').innerHTML='<img src="'+url+'" alt="Kartu tagihan" style="width:100%;border-radius:12px;border:1px solid var(--ln);box-shadow:0 4px 14px rgba(0,0,0,.12)">';
+   $('sv').disabled=$('sd').disabled=false},'image/png');
+ };
+ const im=new Image();im.onload=()=>build(im);im.onerror=()=>build(null);im.src='icon-192.png';
+ $('sv').onclick=()=>{if(!blob)return;const a=document.createElement('a');a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();alert('Kartu disimpan')};
+ $('sd').onclick=()=>{if(!blob)return;
+  const f=new File([blob],fname,{type:'image/png'});
+  const txt='Tagihan '+(S.biz||'')+' untuk '+c.name+': '+rp(bal(c));
+  if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:'Kartu Tagihan',text:txt}).catch(()=>{})}
+  else{$('sv').click();alert('Kirim manual: lampirkan gambar yang tersimpan')}};
 }
 function sheet(id,t){
  const m=document.createElement('div');m.className='mask';
