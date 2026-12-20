@@ -455,7 +455,10 @@ function editTx(id,i){
  $('ok').onclick=()=>{const a=num($('am').value);if(a<0||(!a&&!$('no').value.trim()))return alert('Isi jumlah atau catatan');x.a=a||0;x.t=ty;x.n=$('no').value.trim();x.d=$('dt').value||x.d;save();m.remove();render()}
 }
 /* ---- Transaksi otomatis dari notifikasi BRI / SeaBank / DANA / BCA ---- */
-const BANK=[['BRI',/\bbri/i,/\bbri/i],['SeaBank',/sea ?bank/i,/sea ?bank/i],['DANA',/\bdana\b/i,/\bdana\b/i],['BCA',/bca/i,/bca/i]];
+const BANK=[['BRI',/\bbri/i,/\bbri/i],['SeaBank',/sea ?bank/i,/sea ?bank/i],['DANA',/\bdana\b/i,/\bdana\b/i],['BCA',/bca/i,/bca/i],
+ ['Mandiri',/mandiri|livin/i,/mandiri|livin/i],['GoPay',/go-?pay|gojek/i,/go-?pay|gojek/i],['BNI',/\bbni|wondr/i,/\bbni|wondr/i],['BSI',/\bbsi\b/i,/\bbsi\b/i],
+ ['Jago',/\bjago/i,/\bjago/i],['Jenius',/jenius/i,/jenius/i],['OVO',/\bovo\b/i,/\bovo\b/i],['LinkAja',/link ?aja/i,/link ?aja/i],['CIMB',/cimb|octo/i,/cimb|octo/i]];
+const DOMPET=/^(DANA|SeaBank|GoPay|OVO|LinkAja|Jago|Jenius)$/;
 const nAngka=s=>parseInt(String(s).replace(/[.,]\d{2}$/,'').replace(/\D/g,''),10)||0;
 const tglLokal=w=>{const d=new Date(w);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
 function bacaN(t,w){
@@ -467,9 +470,9 @@ function bacaN(t,w){
  while((m=re.exec(isi))){if(/saldo|sisa|biaya|admin|fee|limit/i.test(isi.slice(Math.max(0,m.index-14),m.index)))continue;j=nAngka(m[1]);break}
  if(!j)return null;
  let masuk=/menerima|dana masuk|uang masuk|transfer masuk|kredit masuk|setoran|bunga|cashback|refund|pengembalian|\bCR\b/i.test(isi);
- if(!masuk&&/top ?up|isi saldo/i.test(isi)&&(b[0]==='DANA'||b[0]==='SeaBank'))masuk=true;
+ if(!masuk&&/top ?up|isi saldo/i.test(isi)&&DOMPET.test(b[0]))masuk=true;
  const d=w?new Date(w):new Date(),wkt=d.toTimeString().slice(0,5);
- return {bank:b[0],arah:masuk?'masuk':'keluar',jumlah:j,tgl:w?tglLokal(w):day(0),wkt,ket:(wkt+' '+isi).slice(0,90),pindah:/top ?up|isi saldo|tarik tunai|rekening sendiri|(ke|dari) (dana|bca|bri|sea ?bank)\b/i.test(isi)}
+ return {bank:b[0],arah:masuk?'masuk':'keluar',jumlah:j,tgl:w?tglLokal(w):day(0),wkt,ket:(wkt+' '+isi).slice(0,90),pindah:/top ?up|isi saldo|tarik tunai|rekening sendiri|(ke|dari) (dana|bca|bri|sea ?bank|mandiri|go-?pay|bni|ovo|link ?aja)\b/i.test(isi)}
 }
 const akunBank=bank=>{const b=BANK.find(x=>x[0]===bank);return S.sv.find(a=>b[2].test(a.name))};
 function terapkanN(x){
@@ -506,8 +509,8 @@ function autoView(){
  const row=(x,btn)=>`<div class="tx"><div>${esc(x.bank)} · ${esc(x.tgl)}${x.pindah?' · pindah dana':''}<small>${esc(x.ket)}</small></div><div style="display:flex;gap:8px;align-items:center"><b class="${x.arah==='masuk'?'g':'r'}">${x.arah==='masuk'?'+':'-'}${rp(x.jumlah)}</b>${btn}</div></div>`;
  const hd=t=>`<div style="padding:14px 16px 6px;font-weight:600;color:var(--mut)">${t}</div>`;
  return `<div class="dh"><button onclick="mv='menu';render()">←</button><span style="font-size:18px;font-weight:600">Transaksi Otomatis</span></div>
- <div class="big" style="text-align:left"><b>Baca notifikasi HP</b><small style="display:block;color:var(--mut)">${window.Android?(ia?'Aktif. Notifikasi BRI, SeaBank, DANA, dan BCA dibaca otomatis.':'Belum aktif. Beri izin agar transaksi tercatat otomatis.'):'Otomatis hanya di aplikasi APK. Di browser, tempel teks notifikasi di bawah.'}</small>${window.Android&&!ia?'<div class="acts"><button style="background:var(--pri)" onclick="Android.izin()">Atur izin notifikasi</button></div>':''}
- <small style="display:block;color:var(--mut);margin-top:8px">Saldo tabungan dengan nama BRI, SeaBank, DANA, dan BCA naik atau turun sesuai transaksi. Pembagian ke pemilik tetap Anda atur sendiri (lihat "Sisa").</small></div>
+ <div class="big" style="text-align:left"><b>Baca notifikasi HP</b><small style="display:block;color:var(--mut)">${window.Android?(ia?'Aktif. Notifikasi bank dan dompet digital yang terdaftar dibaca otomatis.':'Belum aktif. Beri izin agar transaksi tercatat otomatis.'):'Otomatis hanya di aplikasi APK. Di browser, tempel teks notifikasi di bawah.'}</small>${window.Android&&!ia?'<div class="acts"><button style="background:var(--pri)" onclick="Android.izin()">Atur izin notifikasi</button></div>':''}
+ <small style="display:block;color:var(--mut);margin-top:8px">Saldo tabungan yang namanya memuat BRI, SeaBank, DANA, BCA, Mandiri, GoPay, BNI, BSI, Jago, Jenius, OVO, LinkAja, atau CIMB naik atau turun sesuai transaksi. Pembagian ke pemilik tetap Anda atur sendiri (lihat "Sisa").</small></div>
  <div class="big" style="text-align:left"><b>Tempel notifikasi</b><textarea id="apaste" style="width:100%;min-height:80px;box-sizing:border-box;margin-top:8px;border:1px solid #ccc;border-radius:10px;padding:10px;font:inherit" placeholder="Satu transaksi per baris, awali nama bank:\nBCA: Transfer keluar Rp75.000\nDANA: Kamu menerima Rp500.000"></textarea><div class="acts"><button style="background:var(--pri)" onclick="autoPaste()">Deteksi</button></div></div>
  ${cek.length?hd('Perlu dicek')+cek.map(x=>row(x,`<button class="chip on" style="padding:8px 12px" onclick="autoOk(${x.id})">Catat</button><button class="chip" style="padding:8px 12px" onclick="autoDrop(${x.id})">✕</button>`)).join(''):''}
  ${hd('Tercatat otomatis')}${ok.length?ok.map(x=>row(x,`<button class="chip" style="padding:8px 12px" onclick="autoUndo(${x.id})">Batalkan</button>`)).join(''):'<div class="empty">Belum ada transaksi otomatis</div>'}`}
