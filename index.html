@@ -539,7 +539,8 @@ window.dariNotif=()=>{if(!window.Android||!Android.ambil)return;let q=[];try{q=J
 function autoView(){
  const L=(S.at||[]).slice().reverse(),cek=L.filter(x=>x.st==='cek'),dup=L.filter(x=>x.st==='dup').slice(0,20),ok=L.filter(x=>x.st==='ok').slice(0,40);
  const ia=window.Android&&Android.izinAktif?Android.izinAktif():false;
- let lg=[];try{if(window.Android&&Android.log)lg=JSON.parse(Android.log()).reverse()}catch(e){}
+ let lg=[],st=null;try{if(window.Android&&Android.log)lg=JSON.parse(Android.log()).reverse();if(window.Android&&Android.status)st=JSON.parse(Android.status())}catch(e){}
+ const stl=st&&st.seen!=null?`<div class="empty" style="padding:8px 16px;text-align:left">Layanan: <b>${st.conn?'terhubung':'TERPUTUS'}</b> · Notifikasi terlihat: <b>${st.seen}</b>${st.seenT?' · terakhir '+esc(new Date(st.seenT).toTimeString().slice(0,5)):''}</div>`:'';
  const row=(x,btn)=>`<div class="tx"><div>${esc(x.bank)} · ${esc(x.tgl)}${x.pindah?' · pindah dana':''}<small>${esc(x.ket)}</small></div><div style="display:flex;gap:8px;align-items:center"><b class="${x.arah==='masuk'?'g':'r'}">${x.arah==='masuk'?'+':'-'}${rp(x.jumlah)}</b>${btn}</div></div>`;
  const hd=t=>`<div style="padding:14px 16px 6px;font-weight:600;color:var(--mut)">${t}</div>`;
  return `<div class="dh"><button onclick="mv='menu';render()">←</button><span style="font-size:18px;font-weight:600">Transaksi Otomatis</span></div>
@@ -549,7 +550,7 @@ function autoView(){
  ${cek.length?hd('Perlu dicek')+cek.map(x=>row(x,`<button class="chip on" style="padding:8px 12px" onclick="autoOk(${x.id})">Catat</button><button class="chip" style="padding:8px 12px" onclick="autoDrop(${x.id})">✕</button>`)).join(''):''}
  ${dup.length?hd('Notifikasi ulang (tidak dihitung)')+dup.map(x=>row(x,`<button class="chip on" style="padding:8px 12px" onclick="autoDup(${x.id})">Hitung</button><button class="chip" style="padding:8px 12px" onclick="autoDrop(${x.id})">✕</button>`)).join(''):''}
  ${hd('Tercatat otomatis')}${ok.length?ok.map(x=>row(x,`<button class="chip" style="padding:8px 12px" onclick="autoUndo(${x.id})">Batalkan</button>`)).join(''):'<div class="empty">Belum ada transaksi otomatis</div>'}
- ${window.Android?hd('Notifikasi bank yang sampai ke aplikasi (diagnosa)')+(lg.length?lg.map(x=>`<div class="tx"><div>${esc(new Date(x.w).toTimeString().slice(0,5))} · ${esc(x.r)}<small>${esc(x.t)}</small></div></div>`).join(''):'<div class="empty">Belum ada. Kalau notifikasi bank sudah muncul di HP tapi daftar ini kosong, izin akses notifikasi belum aktif atau aplikasi dimatikan sistem.</div>'):''}`}
+ ${window.Android?hd('Notifikasi bank yang sampai ke aplikasi (diagnosa)')+stl+(lg.length?lg.map(x=>`<div class="tx"><div>${esc(new Date(x.w).toTimeString().slice(0,5))} · ${esc(x.r)}<small>${esc(x.t)}</small></div></div>`).join(''):'<div class="empty">Belum ada. Kalau notifikasi bank sudah muncul di HP tapi daftar ini kosong, izin akses notifikasi belum aktif atau aplikasi dimatikan sistem.</div>'):''}`}
 /* ---- Pembaruan APK dari GitHub Releases ---- */
 window.adaUpdate=r=>{
  if(!r)return;
@@ -561,6 +562,16 @@ window.adaUpdate=r=>{
  b.innerHTML='<span id="updt" style="flex:1">Pembaruan aplikasi tersedia ('+esc(r.versi)+')</span><button id="updgo" style="border:0;border-radius:8px;padding:8px 14px;font-weight:700;background:#fff;color:#1f63c6">Update</button><button id="updx" aria-label="Tutup" style="border:0;background:none;color:#fff;font-size:18px">✕</button>';
  document.getElementById('updgo').onclick=()=>{document.getElementById('updt').textContent='Mengunduh…';Android.pasangUpdate()};
  document.getElementById('updx').onclick=()=>b.remove()
+};
+window.cekIzin=()=>{
+ if(!window.Android||!Android.izinAktif)return;
+ let b=document.getElementById('izinbar'),on=false;try{on=Android.izinAktif()}catch(e){}
+ if(on){if(b)b.remove();return}
+ if(b)return;
+ b=document.createElement('div');b.id='izinbar';b.style.cssText='position:fixed;left:8px;right:8px;bottom:70px;z-index:25;background:#c62828;color:#fff;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+ b.innerHTML='<span style="flex:1">Izin baca notifikasi MATI. Transaksi tidak tercatat otomatis.</span><button id="izinGo" style="border:0;border-radius:8px;padding:8px 14px;font-weight:700;background:#fff;color:#c62828">Nyalakan</button>';
+ document.body.appendChild(b);
+ document.getElementById('izinGo').onclick=()=>Android.izin()
 };
 window.adaProgres=p=>{const t=document.getElementById('updt');if(t)t.textContent=p>=100?'Membuka pemasang…':'Mengunduh '+p+'%'};
 window.getS=()=>S;window.setS=o=>{S=o;S.loans=S.loans||[];S.sv=S.sv||[];try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render()};
@@ -582,7 +593,7 @@ addEventListener('popstate',e=>{const n=(e.state&&e.state.d)||0;hd=n;
  if(wait){wait=false;syncBack();return}
  for(let i=0;i<10&&depth()>n;i++)goBack()});
 new MutationObserver(syncBack).observe(document.body,{childList:true,subtree:true});
-lock();render();syncBack();window.dariNotif&&dariNotif();
+lock();render();syncBack();window.dariNotif&&dariNotif();window.cekIzin&&cekIzin();
 </script>
 <script type="module">
 // ====== ISI DENGAN KONFIGURASI FIREBASE ANDA (Project settings > Your apps > Web app) ======
