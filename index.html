@@ -406,7 +406,11 @@ function backupSheet(){
 function exportCsv(){const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';const rows=[['Tanggal','Pelanggan','Jenis','Jumlah','Catatan']];S.c.forEach(c=>c.tx.forEach(x=>rows.push([x.d,c.name,x.t==='u'?'Utang':'Pembayaran',x.a,x.n||''])));dl('transaksi-utang-'+today+'.csv','\uFEFF'+rows.map(r=>r.map(q).join(',')).join('\n'))}
 function more(){
  if(mv==='report')return report();
+ if(mv==='auto')return autoView();
+ const nc=(S.at||[]).filter(x=>x.st==='cek').length;
  return tabbar()+`<header><span class="sp">Lainnya</span></header>
+ ${window.Android&&Android.cekUpdate?`<div class="row" onclick="Android.cekUpdate()"><div class="av">⬆</div><div class="nm">Cek Pembaruan<small style="display:block;color:var(--mut);font-size:13px">Versi ${esc(Android.versi())}</small></div>›</div>`:''}
+ <div class="row" onclick="mv='auto';render()"><div class="av">⚡</div><div class="nm">Transaksi Otomatis<small style="display:block;color:var(--mut);font-size:13px">${nc?nc+' perlu dicek':'BRI · SeaBank · DANA · BCA'}</small></div>›</div>
  <div class="row" onclick="mv='report';render()"><div class="av">📊</div><div class="nm">Laporan</div>›</div>
  <div class="row" onclick="bizSheet()"><div class="av">🏷</div><div class="nm">Nama Usaha<small style="display:block;color:var(--mut);font-size:13px">${esc(S.biz)}</small></div>›</div>
  <div class="row" onclick="backupSheet()"><div class="av">💾</div><div class="nm">Backup & Pulihkan</div>›</div>
@@ -450,6 +454,76 @@ function editTx(id,i){
  $('dl').onclick=()=>ask('Hapus transaksi ini?',()=>{c.tx.splice(i,1);save();m.remove();render()});
  $('ok').onclick=()=>{const a=num($('am').value);if(a<0||(!a&&!$('no').value.trim()))return alert('Isi jumlah atau catatan');x.a=a||0;x.t=ty;x.n=$('no').value.trim();x.d=$('dt').value||x.d;save();m.remove();render()}
 }
+/* ---- Transaksi otomatis dari notifikasi BRI / SeaBank / DANA / BCA ---- */
+const BANK=[['BRI',/\bbri/i,/\bbri/i],['SeaBank',/sea ?bank/i,/sea ?bank/i],['DANA',/\bdana\b/i,/\bdana\b/i],['BCA',/bca/i,/bca/i]];
+const nAngka=s=>parseInt(String(s).replace(/[.,]\d{2}$/,'').replace(/\D/g,''),10)||0;
+const tglLokal=w=>{const d=new Date(w);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+function bacaN(t,w){
+ t=String(t||'').replace(/\s+/g,' ').trim();
+ const k=t.indexOf(':'),ada=k>0&&k<30,pre=ada?t.slice(0,k):t,isi=ada?t.slice(k+1).trim():t;
+ const b=BANK.find(x=>x[1].test(pre));if(!b)return null;
+ if(/gagal|dibatalkan|tidak berhasil|jatuh tempo|segera|menunggu pembayaran|belum dibayar|otp|kode (verifikasi|rahasia)/i.test(isi))return null;
+ const re=/(?:Rp|IDR)\.?\s*(\d[\d.,]*\d|\d)/gi;let m,j=0;
+ while((m=re.exec(isi))){if(/saldo|sisa|biaya|admin|fee|limit/i.test(isi.slice(Math.max(0,m.index-14),m.index)))continue;j=nAngka(m[1]);break}
+ if(!j)return null;
+ let masuk=/menerima|dana masuk|uang masuk|transfer masuk|kredit masuk|setoran|bunga|cashback|refund|pengembalian|\bCR\b/i.test(isi);
+ if(!masuk&&/top ?up|isi saldo/i.test(isi)&&(b[0]==='DANA'||b[0]==='SeaBank'))masuk=true;
+ const d=w?new Date(w):new Date(),wkt=d.toTimeString().slice(0,5);
+ return {bank:b[0],arah:masuk?'masuk':'keluar',jumlah:j,tgl:w?tglLokal(w):day(0),wkt,ket:(wkt+' '+isi).slice(0,90),pindah:/top ?up|isi saldo|tarik tunai|rekening sendiri|(ke|dari) (dana|bca|bri|sea ?bank)\b/i.test(isi)}
+}
+const akunBank=bank=>{const b=BANK.find(x=>x[0]===bank);return S.sv.find(a=>b[2].test(a.name))};
+function terapkanN(x){
+ const a=akunBank(x.bank);if(!a){x.st='cek';return}
+ const baru=Math.max(0,a.total+(x.arah==='masuk'?x.jumlah:-x.jumlah));
+ x.d=baru-a.total;a.total=baru;x.ak=a.id;x.st='ok'
+}
+function masukkanN(list){
+ S.at=S.at||[];let n=0,c=0;
+ for(const it of list){
+  const x=bacaN(it.t,it.w);if(!x)continue;
+  if(S.at.some(y=>y.ket===x.ket&&y.jumlah===x.jumlah&&y.tgl===x.tgl&&y.bank===x.bank))continue;
+  x.id=Date.now()*100+Math.floor(Math.random()*100);
+  terapkanN(x);S.at.push(x);if(x.st==='ok')n++;else c++
+ }
+ if(S.at.length>200)S.at=S.at.slice(-200);
+ if(n||c){save();render();alert(n+' transaksi otomatis tercatat'+(c?', '+c+' perlu dicek':''))}
+ return [n,c]
+}
+function autoUndo(id){const x=(S.at||[]).find(y=>y.id===id);if(!x)return;
+ ask('Batalkan transaksi ini? Saldo tabungan dikembalikan.',()=>{
+  if(x.st==='ok'){const a=S.sv.find(z=>z.id===x.ak);if(a)a.total=Math.max(0,a.total-(x.d||0))}
+  S.at=S.at.filter(y=>y.id!==id);save();render()})}
+function autoOk(id){const x=(S.at||[]).find(y=>y.id===id);if(!x)return;terapkanN(x);
+ if(x.st!=='ok')return alert('Belum ada tabungan bernama '+x.bank);save();render()}
+function autoDrop(id){S.at=(S.at||[]).filter(y=>y.id!==id);save();render()}
+function autoPaste(){const el=document.getElementById('apaste');if(!el)return;
+ const r=masukkanN(el.value.split('\n').filter(l=>l.trim()).map(t=>({t,w:0})));
+ if(!r[0]&&!r[1])alert('Tidak ada transaksi terbaca. Awali baris dengan nama bank, misalnya "DANA: ..."');else el.value=''}
+window.dariNotif=()=>{if(!window.Android||!Android.ambil)return;let q=[];try{q=JSON.parse(Android.ambil())}catch(e){}if(q.length)masukkanN(q)};
+function autoView(){
+ const L=(S.at||[]).slice().reverse(),cek=L.filter(x=>x.st==='cek'),ok=L.filter(x=>x.st==='ok').slice(0,40);
+ const ia=window.Android&&Android.izinAktif?Android.izinAktif():false;
+ const row=(x,btn)=>`<div class="tx"><div>${esc(x.bank)} · ${esc(x.tgl)}${x.pindah?' · pindah dana':''}<small>${esc(x.ket)}</small></div><div style="display:flex;gap:8px;align-items:center"><b class="${x.arah==='masuk'?'g':'r'}">${x.arah==='masuk'?'+':'-'}${rp(x.jumlah)}</b>${btn}</div></div>`;
+ const hd=t=>`<div style="padding:14px 16px 6px;font-weight:600;color:var(--mut)">${t}</div>`;
+ return `<div class="dh"><button onclick="mv='menu';render()">←</button><span style="font-size:18px;font-weight:600">Transaksi Otomatis</span></div>
+ <div class="big" style="text-align:left"><b>Baca notifikasi HP</b><small style="display:block;color:var(--mut)">${window.Android?(ia?'Aktif. Notifikasi BRI, SeaBank, DANA, dan BCA dibaca otomatis.':'Belum aktif. Beri izin agar transaksi tercatat otomatis.'):'Otomatis hanya di aplikasi APK. Di browser, tempel teks notifikasi di bawah.'}</small>${window.Android&&!ia?'<div class="acts"><button style="background:var(--pri)" onclick="Android.izin()">Atur izin notifikasi</button></div>':''}
+ <small style="display:block;color:var(--mut);margin-top:8px">Saldo tabungan dengan nama BRI, SeaBank, DANA, dan BCA naik atau turun sesuai transaksi. Pembagian ke pemilik tetap Anda atur sendiri (lihat "Sisa").</small></div>
+ <div class="big" style="text-align:left"><b>Tempel notifikasi</b><textarea id="apaste" style="width:100%;min-height:80px;box-sizing:border-box;margin-top:8px;border:1px solid #ccc;border-radius:10px;padding:10px;font:inherit" placeholder="Satu transaksi per baris, awali nama bank:\nBCA: Transfer keluar Rp75.000\nDANA: Kamu menerima Rp500.000"></textarea><div class="acts"><button style="background:var(--pri)" onclick="autoPaste()">Deteksi</button></div></div>
+ ${cek.length?hd('Perlu dicek')+cek.map(x=>row(x,`<button class="chip on" style="padding:8px 12px" onclick="autoOk(${x.id})">Catat</button><button class="chip" style="padding:8px 12px" onclick="autoDrop(${x.id})">✕</button>`)).join(''):''}
+ ${hd('Tercatat otomatis')}${ok.length?ok.map(x=>row(x,`<button class="chip" style="padding:8px 12px" onclick="autoUndo(${x.id})">Batalkan</button>`)).join(''):'<div class="empty">Belum ada transaksi otomatis</div>'}`}
+/* ---- Pembaruan APK dari GitHub Releases ---- */
+window.adaUpdate=r=>{
+ if(!r)return;
+ if(r.izin){alert('Aktifkan izin "Install aplikasi tidak dikenal", lalu tekan Update lagi');return}
+ if(r.galat){if(r.manual||r.unduh)alert(r.unduh?'Gagal mengunduh pembaruan':'Gagal memeriksa pembaruan: '+r.galat);return}
+ let b=document.getElementById('updbar');
+ if(!r.ada){if(b)b.remove();if(r.manual)alert('Aplikasi sudah versi terbaru');return}
+ if(!b){b=document.createElement('div');b.id='updbar';b.style.cssText='position:fixed;left:8px;right:8px;top:8px;z-index:25;background:#1f63c6;color:#fff;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.25)';document.body.appendChild(b)}
+ b.innerHTML='<span id="updt" style="flex:1">Pembaruan aplikasi tersedia ('+esc(r.versi)+')</span><button id="updgo" style="border:0;border-radius:8px;padding:8px 14px;font-weight:700;background:#fff;color:#1f63c6">Update</button><button id="updx" aria-label="Tutup" style="border:0;background:none;color:#fff;font-size:18px">✕</button>';
+ document.getElementById('updgo').onclick=()=>{document.getElementById('updt').textContent='Mengunduh…';Android.pasangUpdate()};
+ document.getElementById('updx').onclick=()=>b.remove()
+};
+window.adaProgres=p=>{const t=document.getElementById('updt');if(t)t.textContent=p>=100?'Membuka pemasang…':'Mengunduh '+p+'%'};
 window.getS=()=>S;window.setS=o=>{S=o;S.loans=S.loans||[];S.sv=S.sv||[];try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}render()};
 /* tombol back HP: satu entri riwayat per tingkat menu / jendela */
 const popups=()=>[...document.querySelectorAll('.mask')].filter(m=>m.id!=='lk'&&m.id!=='lg');
@@ -469,7 +543,7 @@ addEventListener('popstate',e=>{const n=(e.state&&e.state.d)||0;hd=n;
  if(wait){wait=false;syncBack();return}
  for(let i=0;i<10&&depth()>n;i++)goBack()});
 new MutationObserver(syncBack).observe(document.body,{childList:true,subtree:true});
-lock();render();syncBack();
+lock();render();syncBack();window.dariNotif&&dariNotif();
 </script>
 <script type="module">
 // ====== ISI DENGAN KONFIGURASI FIREBASE ANDA (Project settings > Your apps > Web app) ======
