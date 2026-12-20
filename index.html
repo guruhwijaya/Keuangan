@@ -470,6 +470,7 @@ function bacaN(t,w){
  if(/gagal|dibatalkan|tidak berhasil|jatuh tempo|segera|menunggu pembayaran|belum dibayar|otp|kode (verifikasi|rahasia)/i.test(isi))return null;
  const re=/(?:Rp|IDR)\.?\s*(\d[\d.,]*\d|\d)/gi;let m,j=0;
  while((m=re.exec(isi))){if(/saldo|sisa|biaya|admin|fee|limit/i.test(isi.slice(Math.max(0,m.index-14),m.index)))continue;j=nAngka(m[1]);break}
+ if(!j){const mt=/total\s*(?:transaksi|pembayaran|bayar)\s*[:\-]?\s*(?:Rp|IDR)?\.?\s*(\d[\d.,]*)/i.exec(isi);if(mt)j=nAngka(mt[1])}
  if(!j)return null;
  let masuk=/menerima|diterima|dana masuk|saldo bertambah|uang masuk|transfer masuk|kredit masuk|setoran|bunga|cashback|refund|pengembalian|\bCR\b/i.test(isi);
  if(!masuk&&/top ?up|isi saldo/i.test(isi)&&DOMPET.test(b[0]))masuk=true;
