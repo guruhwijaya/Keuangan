@@ -1,1 +1,51 @@
-yuhu
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Ekstrak zip proyek
+        run: |
+          Z=$(for f in *.zip; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -n | tail -1 | cut -d' ' -f2-)
+          echo "Memakai $Z"
+          rm -rf src && mkdir src
+          unzip -oq "$Z" -d src
+          D=src
+          if [ "$(ls -A src | wc -l)" -eq 1 ] && [ -d "src/$(ls -A src)" ]; then D="src/$(ls -A src)"; fi
+          echo "PROJ=$D" >> "$GITHUB_ENV"
+      - name: Perbarui versi web (GitHub Pages)
+        run: |
+          cp -f "$PROJ"/index.html "$PROJ"/sw.js "$PROJ"/manifest.json "$PROJ"/*.png .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html sw.js manifest.json ./*.png
+          if git diff --cached --quiet; then echo "Web sudah terbaru"; else git commit -m "Perbarui web dari zip [skip ci]" && git push; fi
+      - name: Salin aplikasi web ke APK
+        run: |
+          mkdir -p "$PROJ/android/app/src/main/assets"
+          cp "$PROJ"/index.html "$PROJ"/manifest.json "$PROJ"/sw.js "$PROJ"/*.png "$PROJ/android/app/src/main/assets/"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - run: gradle -p "$PROJ/android" assembleDebug -PvCode=${{ github.run_number }} -PrepoName=${{ github.repository }}
+      - name: Terbitkan rilis (dibaca tombol Update di aplikasi)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$PROJ/android/app/build/outputs/apk/debug/app-debug.apk" CatatanUtang.apk
+          gh release create "v${{ github.run_number }}" CatatanUtang.apk --title "Versi ${{ github.run_number }}" --notes "Pembaruan otomatis" --latest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CatatanUtang-apk
+          path: CatatanUtang.apk
