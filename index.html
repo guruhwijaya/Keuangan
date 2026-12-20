@@ -541,7 +541,7 @@ function autoView(){
  const L=(S.at||[]).slice().reverse(),cek=L.filter(x=>x.st==='cek'),dup=L.filter(x=>x.st==='dup').slice(0,20),ok=L.filter(x=>x.st==='ok').slice(0,40);
  const ia=window.Android&&Android.izinAktif?Android.izinAktif():false;
  let lg=[],st=null;try{if(window.Android&&Android.log)lg=JSON.parse(Android.log()).reverse();if(window.Android&&Android.status)st=JSON.parse(Android.status())}catch(e){}
- const stl=st&&st.seen!=null?`<div class="empty" style="padding:8px 16px;text-align:left">Layanan: <b>${st.conn?'terhubung':'TERPUTUS'}</b> · Notifikasi terlihat: <b>${st.seen}</b>${st.seenT?' · terakhir '+esc(new Date(st.seenT).toTimeString().slice(0,5)):''}</div>`:'';
+ const stl=st&&st.seen!=null?`<div class="empty" style="padding:8px 16px;text-align:left">Layanan: <b>${st.conn?'terhubung':'TERPUTUS'}</b> · Notifikasi terlihat: <b>${st.seen}</b>${st.seenT?' · terakhir '+esc(new Date(st.seenT).toTimeString().slice(0,5)):''}</div>`+(st.pkgs&&st.pkgs.length?`<div class="empty" style="padding:0 16px 8px;text-align:left;font-size:12px">Pengirim notifikasi terakhir: ${esc(st.pkgs.slice().reverse().map(z=>z.p+' ×'+z.n).join(', '))}</div>`:''):'';
  const row=(x,btn)=>`<div class="tx"><div>${esc(x.bank)} · ${esc(x.tgl)}${x.pindah?' · pindah dana':''}<small>${esc(x.ket)}</small></div><div style="display:flex;gap:8px;align-items:center"><b class="${x.arah==='masuk'?'g':'r'}">${x.arah==='masuk'?'+':'-'}${rp(x.jumlah)}</b>${btn}</div></div>`;
  const hd=t=>`<div style="padding:14px 16px 6px;font-weight:600;color:var(--mut)">${t}</div>`;
  return `<div class="dh"><button onclick="mv='menu';render()">←</button><span style="font-size:18px;font-weight:600">Transaksi Otomatis</span></div>
